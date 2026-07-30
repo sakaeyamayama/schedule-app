@@ -1,0 +1,305 @@
+{% extends 'base.html' %}
+{% load humanize %}
+{% block title %}プロジェクト管理{% endblock %}
+{% block nav_master %}active{% endblock %}
+{% block nav_master_project %}active{% endblock %}
+{% block master_expanded %}true{% endblock %}
+{% block master_show %}show{% endblock %}
+
+{% block extra_head %}
+<style>
+  /* 表示ステータスによるフィルタ */
+  .pf-hidden { display: none !important; }
+  /* 選択中プロジェクト行 */
+  #project-list tbody tr { cursor: pointer; }
+  #project-list tbody tr.is-selected { background: rgba(var(--bs-primary-rgb), 0.10); }
+  /* 非表示ステータスの行（表示モード時）は薄く */
+  #project-list tbody tr[data-pstatus="hidden"] { opacity: 0.55; }
+  /* アイコンボタン */
+  .icon-btn {
+    border: none;
+    background: transparent;
+    padding: 2px 5px;
+    line-height: 1;
+    cursor: pointer;
+    color: var(--bs-secondary-color);
+  }
+  .icon-btn:hover { color: var(--bs-primary); }
+  .icon-btn.star-on { color: #f5a623; }
+  .icon-btn.eye-off { color: var(--bs-danger); }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+  <h4 class="mb-0"><i class="bi bi-folder me-2 text-primary"></i>プロジェクト管理</h4>
+  <div class="d-flex align-items-center gap-2">
+    <div class="btn-group btn-group-sm" id="display-filter-toggle">
+      <button class="btn btn-outline-warning" id="filter-favorite-btn" type="button" title="お気に入りのみ表示">
+        <i class="bi bi-star-fill"></i>
+      </button>
+      <button class="btn btn-outline-secondary" id="filter-other-btn" type="button" title="その他も表示">
+        <i class="bi bi-three-dots"></i>
+      </button>
+      <button class="btn btn-outline-secondary" id="filter-hidden-btn" type="button" title="非表示項目も表示">
+        <i class="bi bi-eye-slash"></i>
+      </button>
+    </div>
+    <a href="{% url 'master:project_create' %}" class="btn btn-sm btn-primary">
+      <i class="bi bi-plus-lg me-1"></i>プロジェクトを追加
+    </a>
+  </div>
+</div>
+
+<!-- 上段: プロジェクト一覧 -->
+<div class="card mb-4">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <span class="fw-semibold"><i class="bi bi-folder me-2"></i>プロジェクト一覧</span>
+    <span class="text-secondary small">行をクリックすると下段にタスクを表示</span>
+  </div>
+  <div class="card-body p-0">
+    <table class="table table-hover mb-0 align-middle" id="project-list">
+      <thead class="table-light">
+        <tr>
+          <th style="width:70px;" class="text-center">表示</th>
+          <th>プロジェクト名</th>
+          <th class="text-end">納品日</th>
+          <th class="text-end">金額（円）</th>
+          <th class="text-end" style="width:110px;">操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for project in projects %}
+        <tr data-project-id="{{ project.pk }}" data-pstatus="{{ project.display_status }}">
+          <td class="text-center" onclick="event.stopPropagation();">
+            <button type="button" class="icon-btn js-star {% if project.display_status == 'favorite' %}star-on{% endif %}"
+                    data-pk="{{ project.pk }}" title="お気に入り">
+              <i class="bi {% if project.display_status == 'favorite' %}bi-star-fill{% else %}bi-star{% endif %}"></i>
+            </button>
+            <button type="button" class="icon-btn js-eye {% if project.display_status == 'hidden' %}eye-off{% endif %}"
+                    data-pk="{{ project.pk }}" title="表示 / 非表示">
+              <i class="bi {% if project.display_status == 'hidden' %}bi-eye-slash{% else %}bi-eye{% endif %}"></i>
+            </button>
+          </td>
+          <td>
+            <span class="d-inline-flex align-items-center gap-2">
+              <span style="display:inline-block;width:14px;height:14px;border-radius:3px;background:{{ project.color }};flex-shrink:0;"></span>
+              {{ project.name }}
+            </span>
+          </td>
+          <td class="text-end text-secondary small">{{ project.delivery_date|date:"Y/m/d"|default:"—" }}</td>
+          <td class="text-end text-secondary small">{% if project.amount %}¥{{ project.amount|intcomma }}{% else %}—{% endif %}</td>
+          <td class="text-end" onclick="event.stopPropagation();">
+            <a href="{% url 'master:project_edit' project.pk %}" class="btn btn-sm btn-outline-secondary me-1" title="編集">
+              <i class="bi bi-pencil"></i>
+            </a>
+            <a href="{% url 'master:project_delete' project.pk %}" class="btn btn-sm btn-outline-danger" title="削除">
+              <i class="bi bi-trash"></i>
+            </a>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="5" class="text-center text-secondary py-4">プロジェクトがありません</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- 下段: 選択中プロジェクトのタスク一覧 -->
+<div class="card">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <span class="fw-semibold">
+      <i class="bi bi-list-task me-2"></i>タスク一覧
+      <span class="text-secondary fw-normal ms-2" id="selected-proj-name">—</span>
+    </span>
+    <a href="{% url 'master:task_create' %}" class="btn btn-sm btn-primary">
+      <i class="bi bi-plus-lg me-1"></i>作業を追加
+    </a>
+  </div>
+  <div class="card-body p-0">
+    <table class="table table-hover mb-0 align-middle" id="task-list">
+      <thead class="table-light">
+        <tr>
+          <th>作業名</th>
+          <th>フェーズ</th>
+          <th class="text-end">予定工数</th>
+          <th class="text-end">進捗</th>
+          <th class="text-end" style="width:110px;">操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for task in tasks %}
+        <tr data-project-id="{{ task.project.pk }}">
+          <td>{{ task.name }}</td>
+          <td class="text-secondary small">{{ task.get_phase_display }}</td>
+          <td class="text-end text-secondary small">{{ task.planned_hours }}h</td>
+          <td class="text-end text-secondary small">{{ task.progress }}%</td>
+          <td class="text-end">
+            <a href="{% url 'master:task_edit' task.pk %}" class="btn btn-sm btn-outline-secondary me-1" title="編集">
+              <i class="bi bi-pencil"></i>
+            </a>
+            <a href="{% url 'master:task_delete' task.pk %}" class="btn btn-sm btn-outline-danger" title="削除">
+              <i class="bi bi-trash"></i>
+            </a>
+          </td>
+        </tr>
+        {% endfor %}
+        <tr id="task-empty"><td colspan="5" class="text-center text-secondary py-4">プロジェクトを選択してください</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  function getCsrf() {
+    const el = document.querySelector('[name=csrfmiddlewaretoken]');
+    if (el) return el.value;
+    const m = document.cookie.match('(?:^|;)\\s*csrftoken=([^;]*)');
+    return m ? decodeURIComponent(m[1]) : '';
+  }
+  function postStatus(pk, status) {
+    return fetch(`/master/project/${pk}/status/`, {
+      method: 'POST',
+      headers: {
+        'X-CSRFToken': getCsrf(),
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: new URLSearchParams({ display_status: status }).toString(),
+    });
+  }
+
+  const rows = Array.from(document.querySelectorAll('#project-list tbody tr[data-project-id]'));
+  const taskRows = Array.from(document.querySelectorAll('#task-list tbody tr[data-project-id]'));
+  const taskEmpty = document.getElementById('task-empty');
+  const selName = document.getElementById('selected-proj-name');
+
+  // ── 表示フィルタ ──
+  const FILTER_KEY = 'master_proj_filter';   // 'normal' | 'favorite' | 'other'
+  const HIDDEN_KEY = 'master_show_hidden';   // '1' で非表示も表示
+  const favBtn    = document.getElementById('filter-favorite-btn');
+  const otherBtn  = document.getElementById('filter-other-btn');
+  const hiddenBtn = document.getElementById('filter-hidden-btn');
+  let filter     = localStorage.getItem(FILTER_KEY) || 'normal';
+  let showHidden = localStorage.getItem(HIDDEN_KEY) === '1';
+
+  function statusVisible(status) {
+    if (status === 'hidden') return showHidden;
+    if (filter === 'favorite') return status === 'favorite';
+    if (filter === 'other') return true;                       // hidden は上で判定済み
+    return status === 'normal' || status === 'favorite';       // normal
+  }
+
+  const SELECTED_KEY = 'master_selected_project';
+  function selectProject(pid) {
+    rows.forEach(r => r.classList.toggle('is-selected', r.dataset.projectId === pid));
+    let count = 0;
+    taskRows.forEach(tr => {
+      const show = tr.dataset.projectId === pid;
+      tr.classList.toggle('d-none', !show);
+      if (show) count++;
+    });
+    const selRow = rows.find(r => r.dataset.projectId === pid);
+    if (selRow) {
+      selName.textContent = selRow.querySelector('td:nth-child(2)').textContent.trim();
+      localStorage.setItem(SELECTED_KEY, pid);
+    } else {
+      selName.textContent = '—';
+    }
+    // 空状態メッセージ
+    if (!selRow) {
+      taskEmpty.querySelector('td').textContent = 'プロジェクトを選択してください';
+      taskEmpty.classList.remove('d-none');
+    } else if (count === 0) {
+      taskEmpty.querySelector('td').textContent = 'このプロジェクトにタスクはありません';
+      taskEmpty.classList.remove('d-none');
+    } else {
+      taskEmpty.classList.add('d-none');
+    }
+  }
+
+  function applyFilter() {
+    rows.forEach(r => {
+      r.classList.toggle('pf-hidden', !statusVisible(r.dataset.pstatus || 'normal'));
+    });
+    if (favBtn)    favBtn.classList.toggle('active', filter === 'favorite');
+    if (otherBtn)  otherBtn.classList.toggle('active', filter === 'other');
+    if (hiddenBtn) hiddenBtn.classList.toggle('active', showHidden);
+    localStorage.setItem(FILTER_KEY, filter);
+    localStorage.setItem(HIDDEN_KEY, showHidden ? '1' : '0');
+
+    // 選択中プロジェクトが非表示になったら、先頭の表示中プロジェクトを選択
+    const visible = rows.filter(r => !r.classList.contains('pf-hidden'));
+    const current = localStorage.getItem(SELECTED_KEY);
+    const currentVisible = visible.some(r => r.dataset.projectId === current);
+    if (currentVisible) {
+      selectProject(current);
+    } else if (visible.length) {
+      selectProject(visible[0].dataset.projectId);
+    } else {
+      selectProject(null);
+    }
+  }
+
+  if (favBtn) favBtn.addEventListener('click', () => {
+    filter = (filter === 'favorite') ? 'normal' : 'favorite';
+    applyFilter();
+  });
+  if (otherBtn) otherBtn.addEventListener('click', () => {
+    filter = (filter === 'other') ? 'normal' : 'other';
+    applyFilter();
+  });
+  if (hiddenBtn) hiddenBtn.addEventListener('click', () => {
+    showHidden = !showHidden;
+    applyFilter();
+  });
+
+  // ── 行クリックで選択 ──
+  rows.forEach(row => {
+    row.addEventListener('click', () => selectProject(row.dataset.projectId));
+  });
+
+  // ── 行アイコン: 表示ステータスの更新 ──
+  function updateRowIcons(row) {
+    const status = row.dataset.pstatus;
+    const star = row.querySelector('.js-star');
+    const eye  = row.querySelector('.js-eye');
+    star.classList.toggle('star-on', status === 'favorite');
+    star.querySelector('i').className = 'bi ' + (status === 'favorite' ? 'bi-star-fill' : 'bi-star');
+    eye.classList.toggle('eye-off', status === 'hidden');
+    eye.querySelector('i').className = 'bi ' + (status === 'hidden' ? 'bi-eye-slash' : 'bi-eye');
+  }
+
+  async function setStatus(row, status) {
+    const pk = row.dataset.projectId;
+    const res = await postStatus(pk, status);
+    if (res.ok) {
+      row.dataset.pstatus = status;
+      updateRowIcons(row);
+      applyFilter();
+    }
+  }
+
+  document.querySelectorAll('.js-star').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const row = btn.closest('tr');
+      const next = (row.dataset.pstatus === 'favorite') ? 'normal' : 'favorite';
+      setStatus(row, next);
+    });
+  });
+  document.querySelectorAll('.js-eye').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const row = btn.closest('tr');
+      const next = (row.dataset.pstatus === 'hidden') ? 'normal' : 'hidden';
+      setStatus(row, next);
+    });
+  });
+
+  // 初期表示
+  applyFilter();
+})();
+</script>
+{% endblock %}

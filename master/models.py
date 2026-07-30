@@ -14,10 +14,23 @@ class Member(models.Model):
 
 
 class Project(models.Model):
+    DISPLAY_STATUS_CHOICES = [
+        ('hidden',   '非表示'),
+        ('normal',   '通常表示'),
+        ('favorite', 'お気に入り表示'),
+        ('other',    'その他表示'),
+    ]
+
     name = models.CharField(max_length=200, verbose_name='プロジェクト名')
     color = models.CharField(max_length=7, default='#4a90d9', verbose_name='表示色')
     delivery_date = models.DateField(null=True, blank=True, verbose_name='納品日')
     amount = models.PositiveIntegerField(default=0, verbose_name='金額（円）')
+    display_status = models.CharField(
+        max_length=20,
+        choices=DISPLAY_STATUS_CHOICES,
+        default='normal',
+        verbose_name='表示ステータス',
+    )
 
     class Meta:
         verbose_name = 'プロジェクト'

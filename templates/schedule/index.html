@@ -339,6 +339,9 @@
     background: color-mix(in srgb, var(--task-color, #4a90d9) 28%, transparent);
   }
   .past-sched-block.is-dragging { opacity: 0.35; cursor: grabbing; }
+
+  /* ── 表示ステータスによるフィルタ ── */
+  .pf-hidden { display: none !important; }
 </style>
 {% endblock %}
 
@@ -369,9 +372,19 @@
   </div>
   <span class="text-secondary small">
     <i class="bi bi-arrows-move me-1"></i>ドラッグで移動 &nbsp;
-    <i class="bi bi-grip-vertical me-1 ms-2"></i>端をドラッグで時間変更
+    <i class="bi bi-arrow-left-right me-1 ms-2"></i>端をドラッグで時間変更
   </span>
-  <div class="btn-group btn-group-sm ms-auto" id="view-mode-toggle">
+  <div class="btn-group btn-group-sm ms-auto" id="display-filter-toggle">
+    <button class="btn btn-outline-warning" id="filter-favorite-btn" type="button"
+            title="お気に入りのみ表示">
+      <i class="bi bi-star-fill"></i>
+    </button>
+    <button class="btn btn-outline-secondary" id="filter-other-btn" type="button"
+            title="その他も表示">
+      <i class="bi bi-three-dots"></i>
+    </button>
+  </div>
+  <div class="btn-group btn-group-sm" id="view-mode-toggle">
     <button class="btn btn-outline-secondary active" data-mode="actual">
       <i class="bi bi-check2-circle me-1"></i>実績表示
     </button>
@@ -406,6 +419,7 @@
               <div class="task-row">
                 {% for a in cell.actuals %}
                 <div class="actual-block"
+                     data-pstatus="{{ a.task.project.display_status }}"
                      style="width: calc(var(--slot-px) * {{ a.hours }}); --task-color: {{ a.task.project.color }};"
                      title="[実績] {{ a.task.project.name }} / {{ a.task.name }} {{ a.hours }}h">
                   <div class="task-inner">
@@ -419,6 +433,7 @@
                 {% for s in cell.schedules %}
                 <div class="past-sched-block"
                      draggable="true"
+                     data-pstatus="{{ s.task.project.display_status }}"
                      data-pk="{{ s.pk }}"
                      data-hours="{{ s.hours }}"
                      data-start-slot="{{ s.start_slot }}"
@@ -438,6 +453,7 @@
                 {% for s in cell.schedules %}
                 <div class="task-block {% if cell.over_capacity %}is-over-cap{% endif %}"
                      draggable="true"
+                     data-pstatus="{{ s.task.project.display_status }}"
                      data-pk="{{ s.pk }}"
                      data-hours="{{ s.hours }}"
                      data-start-slot="{{ s.start_slot }}"
@@ -471,7 +487,7 @@
 <div class="proj-legend">
   <span class="text-secondary" style="font-size:0.72rem;">凡例：</span>
   {% for p in legend_projects %}
-  <span class="proj-legend-item">
+  <span class="proj-legend-item" data-pstatus="{{ p.display_status }}">
     <span class="proj-legend-swatch" style="background:{{ p.color }};"></span>
     {{ p.name }}
   </span>
@@ -497,7 +513,7 @@
   </div>
   <div class="accordion accordion-flush" id="tpAccordion">
     {% for proj_group in task_progress_by_project %}
-    <div class="accordion-item tp-accordion-item">
+    <div class="accordion-item tp-accordion-item" data-pstatus="{{ proj_group.project.display_status }}">
       <h2 class="accordion-header">
         <button class="accordion-button collapsed tp-accordion-btn"
                 type="button"
@@ -732,6 +748,40 @@
   document.querySelectorAll('#tp-view-mode-toggle button').forEach(btn => {
     btn.addEventListener('click', () => applyTpMode(btn.dataset.mode));
   });
+
+  // ── 表示ステータスによるフィルタ（この画面専用） ──
+  // 'normal'   : 通常表示 + お気に入り表示
+  // 'favorite' : お気に入り表示のみ
+  // 'other'    : 通常表示 + お気に入り表示 + その他表示
+  // 非表示（hidden）は常に表示しない
+  const DISPLAY_FILTER_KEY = 'sch_display_filter';
+  const favBtn   = document.getElementById('filter-favorite-btn');
+  const otherBtn = document.getElementById('filter-other-btn');
+  let displayFilter = localStorage.getItem(DISPLAY_FILTER_KEY) || 'normal';
+
+  function statusVisible(status) {
+    if (status === 'hidden') return false;
+    if (displayFilter === 'favorite') return status === 'favorite';
+    if (displayFilter === 'other') return true;  // hidden は上で除外済み
+    return status === 'normal' || status === 'favorite';  // normal
+  }
+  function applyDisplayFilter() {
+    document.querySelectorAll('[data-pstatus]').forEach(el => {
+      el.classList.toggle('pf-hidden', !statusVisible(el.dataset.pstatus || 'normal'));
+    });
+    if (favBtn)   favBtn.classList.toggle('active', displayFilter === 'favorite');
+    if (otherBtn) otherBtn.classList.toggle('active', displayFilter === 'other');
+    localStorage.setItem(DISPLAY_FILTER_KEY, displayFilter);
+  }
+  if (favBtn) favBtn.addEventListener('click', () => {
+    displayFilter = (displayFilter === 'favorite') ? 'normal' : 'favorite';
+    applyDisplayFilter();
+  });
+  if (otherBtn) otherBtn.addEventListener('click', () => {
+    displayFilter = (displayFilter === 'other') ? 'normal' : 'other';
+    applyDisplayFilter();
+  });
+  applyDisplayFilter();
 
   // 各セルに1コマ幅のドロップ予告スロットを生成
   document.querySelectorAll('.sch-td-day').forEach(cell => {
