@@ -116,11 +116,11 @@ class IndexView(TemplateView):
                 legend_projects.append(p)
         legend_projects.sort(key=lambda p: p.name)
 
-        # 予定工数が設定されているタスクの割当状況（全期間集計）、フェーズ順にグループ化
+        # 予定工数が設定されているタスクの割当状況（進捗分＋today以降の予定を集計）、フェーズ順にグループ化
         PHASE_ORDER = ['design', 'develop', 'review', 'test', 'other']
         task_scheduled_map = {
             r['task_id']: r['total']
-            for r in Schedule.objects.values('task_id').annotate(total=Sum('hours'))
+            for r in Schedule.objects.filter(date__gte=today).values('task_id').annotate(total=Sum('hours'))
         }
         task_actual_map = {
             r['task_id']: r['total']
@@ -129,7 +129,8 @@ class IndexView(TemplateView):
         phase_labels = dict(Task.PHASE_CHOICES)
         project_map = {}  # project_id -> {project, phases: {phase -> [items]}}
         for task in Task.objects.select_related('project').filter(planned_hours__gt=0).order_by('project__name', 'name'):
-            scheduled = task_scheduled_map.get(task.pk, 0)
+            progress_hours = (task.planned_hours * task.progress) // 100
+            scheduled = progress_hours + task_scheduled_map.get(task.pk, 0)
             actual = task_actual_map.get(task.pk, 0)
             pct = min(100, round(scheduled / task.planned_hours * 100))
             actual_pct = min(100, round(actual / task.planned_hours * 100))
