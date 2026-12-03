@@ -25,7 +25,6 @@ schedule-app/
 │   ├── master/          # メンバー・プロジェクト・作業マスタ
 │   ├── schedule/        # 予定管理
 │   ├── actual/          # 実績管理
-│   ├── gantt/           # ガントチャート
 │   ├── comparison/      # 予実比較
 │   └── importer/        # CSVインポート
 ├── templates/
@@ -95,5 +94,5 @@ python manage.py ...
 
 - Djangoのclass-based viewを基本とする
 - テンプレートはBulmaまたはBootstrapを使用（未決定）
-- グラフはChart.jsを使用（ガントチャート含む）
+- グラフを追加する場合はChart.jsを使用
 - 日本語UIとする
